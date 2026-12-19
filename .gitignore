@@ -8,3 +8,12 @@ dist/
 *.db-wal
 *.db-shm
 .DS_Store
+# QA suite artefacts
+reports/
+tests/e2e/node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+.env
+.qa-state/
+*.tsbuildinfo
+.hypothesis/

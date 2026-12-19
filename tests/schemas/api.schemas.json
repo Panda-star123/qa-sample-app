@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "counts": {
+      "type": "object",
+      "required": ["PASS", "FAIL", "CANNOT_SCAN"],
+      "additionalProperties": false,
+      "properties": {
+        "PASS": { "type": "integer", "minimum": 0 },
+        "FAIL": { "type": "integer", "minimum": 0 },
+        "CANNOT_SCAN": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "severityCounts": {
+      "type": "object",
+      "required": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+      "additionalProperties": false,
+      "properties": {
+        "CRITICAL": { "type": "integer", "minimum": 0 },
+        "HIGH": { "type": "integer", "minimum": 0 },
+        "MEDIUM": { "type": "integer", "minimum": 0 },
+        "LOW": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "scan": {
+      "type": "object",
+      "required": ["id", "status", "started_at", "finished_at", "account_ids", "counts",
+                   "fail_by_severity", "score", "account_scores"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^scn_[0-9a-f]{12}$" },
+        "status": { "enum": ["RUNNING", "COMPLETED", "FAILED"] },
+        "started_at": { "type": "string" },
+        "finished_at": { "type": ["string", "null"] },
+        "account_ids": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "counts": { "$ref": "#/$defs/counts" },
+        "fail_by_severity": { "$ref": "#/$defs/severityCounts" },
+        "score": { "$ref": "#/$defs/score" },
+        "account_scores": { "type": "object", "additionalProperties": { "$ref": "#/$defs/score" } }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "scan_id", "check_id", "title", "provider", "account_id", "region",
+                   "resource_id", "status", "severity", "details", "resource_description"],
+      "properties": {
+        "id": { "type": "integer" },
+        "scan_id": { "type": "string" },
+        "check_id": { "enum": ["AWS-S3-01", "AWS-EC2-01", "AWS-IAM-01", "AZ-NSG-01",
+                               "GCP-GCS-01", "GCP-GCS-02", "GCP-VPC-01"] },
+        "provider": { "enum": ["aws", "azure", "gcp"] },
+        "status": { "enum": ["PASS", "FAIL", "CANNOT_SCAN"] },
+        "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+        "region": { "type": ["string", "null"] },
+        "resource_id": { "type": ["string", "null"] },
+        "details": { "type": "string" },
+        "resource_description": { "type": ["string", "null"] }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["items", "total", "page", "page_size"],
+      "properties": {
+        "items": { "type": "array" },
+        "total": { "type": "integer", "minimum": 0 },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    }
+  }
+}

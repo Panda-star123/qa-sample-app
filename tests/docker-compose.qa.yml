@@ -1,0 +1,9 @@
+# QA-only Compose override. It does not change the SUT's code or images; it only
+#  1. bind-mounts the API state dir to ./.qa-state so tests can read SQLite via DB_PATH, and
+#  2. runs the API as the CI runner's uid/gid so the host can read the WAL/SHM files.
+# Usage: docker compose -f docker-compose.yml -f tests/docker-compose.qa.yml up -d --build --wait
+services:
+  api:
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    volumes:
+      - ./.qa-state:/var/lib/minigauntlet

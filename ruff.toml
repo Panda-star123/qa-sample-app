@@ -1,0 +1,7 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["backend", "frontend", "data"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "PT"]
+ignore = ["PT011"]

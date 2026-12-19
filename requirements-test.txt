@@ -1,0 +1,8 @@
+pytest==9.2.0
+pytest-html==4.2.0
+httpx==0.29.0
+jsonschema==4.26.0
+moto[s3,ec2,iam]==5.2.7
+boto3>=1.35
+ruff==0.17.8
+hypothesis==6.151.9

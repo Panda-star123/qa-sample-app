@@ -1,0 +1,143 @@
+name: QA CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  API_BASE_URL: http://localhost:8000
+  WEB_BASE_URL: http://localhost:3000
+
+jobs:
+  lint:
+    name: Lint & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tests/e2e/package-lock.json
+      - run: pip install -r requirements-test.txt
+      - name: ruff
+        run: |
+          ruff check tests scripts
+          ruff format --check tests scripts
+      - name: Install e2e deps
+        working-directory: tests/e2e
+        run: npm ci
+      - name: eslint (e2e suite)
+        working-directory: tests/e2e
+        run: npm run lint
+      - name: tsc --noEmit (e2e suite)
+        working-directory: tests/e2e
+        run: npm run typecheck
+      - name: tsc --noEmit (dashboard)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+
+  test:
+    name: Scanner, API, E2E & axe
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Guard - SUT directories unchanged vs upstream
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/Gauntlet-NK/qa-sample-app.git HEAD:upstream || exit 0
+          git diff --exit-code upstream -- backend frontend data docker-compose.yml
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - run: pip install -r requirements-test.txt
+      - run: mkdir -p reports
+
+      - name: Scanner + moto tests (no SUT needed)
+        run: >
+          pytest tests/scanner
+          --junitxml=reports/scanner.xml
+          --html=reports/scanner.html --self-contained-html
+
+      - name: Start SUT (Docker Compose)
+        run: |
+          mkdir -p .qa-state && chmod 777 .qa-state
+          export QA_UID=$(id -u) QA_GID=$(id -g)
+          docker compose -f docker-compose.yml -f tests/docker-compose.qa.yml up -d --build --wait
+          curl -fsS "$API_BASE_URL/api/health"
+
+      - name: API, security & SQL tests
+        env:
+          DB_PATH: ${{ github.workspace }}/.qa-state/scans.db
+        run: >
+          pytest tests/api
+          --junitxml=reports/api.xml
+          --html=reports/api.html --self-contained-html
+
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: E2E + axe
+        working-directory: tests/e2e
+        env:
+          CI: "true"
+        run: npx playwright test
+
+      - name: Flake & result summary
+        if: always()
+        run: python scripts/flake_summary.py reports
+
+      - name: Collect SUT logs
+        if: always()
+        run: docker compose -f docker-compose.yml -f tests/docker-compose.qa.yml logs --no-color > reports/sut.log 2>&1 || true
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-reports
+          path: |
+            reports/
+            tests/e2e/reports/
+          retention-days: 14
+
+      - name: Upload traces & failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: tests/e2e/test-results/
+          retention-days: 14
+
+      - name: Stop SUT
+        if: always()
+        run: docker compose -f docker-compose.yml -f tests/docker-compose.qa.yml down -v
